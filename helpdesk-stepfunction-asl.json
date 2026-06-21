@@ -1,0 +1,387 @@
+{
+  "Comment": "Help Desk Automatizado para Problemas de Máquinas - AWS Step Functions + Amazon Bedrock (Claude)",
+  "StartAt": "ReceberChamado",
+  "States": {
+    "ReceberChamado": {
+      "Type": "Task",
+      "Comment": "Recebe e valida o chamado do usuário via Lambda",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "arn:aws:lambda:us-east-1:ACCOUNT_ID:function:helpdesk-ReceberChamado",
+        "Payload": {
+          "problema.$": "$.problema",
+          "usuario.$": "$.usuario",
+          "setor.$": "$.setor"
+        }
+      },
+      "ResultPath": "$.chamado",
+      "ResultSelector": {
+        "ticket_id.$": "$.Payload.ticket_id",
+        "timestamp.$": "$.Payload.timestamp",
+        "status.$": "$.Payload.status"
+      },
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "Next": "TratarErro",
+          "ResultPath": "$.error"
+        }
+      ],
+      "Next": "ClassificarProblema"
+    },
+
+    "ClassificarProblema": {
+      "Type": "Task",
+      "Comment": "Claude classifica o tipo e prioridade do problema da máquina",
+      "Resource": "arn:aws:states:::bedrock:invokeModel",
+      "Parameters": {
+        "ModelId": "anthropic.claude-sonnet-4-6",
+        "Body": {
+          "anthropic_version": "bedrock-2023-05-31",
+          "max_tokens": 512,
+          "system": "Você é um sistema de classificação de chamados de suporte técnico. Analise o problema descrito e retorne APENAS um JSON válido no formato: {\"categoria\": \"hardware|software|rede|geral\", \"prioridade\": \"baixa|media|alta\", \"resumo\": \"resumo curto em português\", \"tags\": [\"tag1\", \"tag2\"]}. Não inclua markdown nem explicações, somente o JSON puro.",
+          "messages": [
+            {
+              "role": "user",
+              "content.$": "States.Format('Problema relatado pelo usuário: {}', $.problema)"
+            }
+          ]
+        }
+      },
+      "ResultPath": "$.classificacao_raw",
+      "ResultSelector": {
+        "resposta.$": "$.Body.content[0].text"
+      },
+      "Retry": [
+        {
+          "ErrorEquals": ["States.TaskFailed"],
+          "IntervalSeconds": 3,
+          "MaxAttempts": 2,
+          "BackoffRate": 1.5
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "Next": "TratarErro",
+          "ResultPath": "$.error"
+        }
+      ],
+      "Next": "ParsearClassificacao"
+    },
+
+    "ParsearClassificacao": {
+      "Type": "Task",
+      "Comment": "Lambda faz parse do JSON retornado pelo Claude e injeta no estado",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "arn:aws:lambda:us-east-1:ACCOUNT_ID:function:helpdesk-ParsearClassificacao",
+        "Payload": {
+          "resposta_claude.$": "$.classificacao_raw.resposta",
+          "ticket_id.$": "$.chamado.ticket_id"
+        }
+      },
+      "ResultPath": "$.classificacao",
+      "ResultSelector": {
+        "categoria.$": "$.Payload.categoria",
+        "prioridade.$": "$.Payload.prioridade",
+        "resumo.$": "$.Payload.resumo",
+        "tags.$": "$.Payload.tags"
+      },
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Next": "RotearAtendimento"
+    },
+
+    "RotearAtendimento": {
+      "Type": "Choice",
+      "Comment": "Roteia para o especialista adequado com base na categoria identificada pelo Claude",
+      "Choices": [
+        {
+          "Variable": "$.classificacao.categoria",
+          "StringEquals": "hardware",
+          "Next": "AtendimentoHardware"
+        },
+        {
+          "Variable": "$.classificacao.categoria",
+          "StringEquals": "software",
+          "Next": "AtendimentoSoftware"
+        },
+        {
+          "Variable": "$.classificacao.categoria",
+          "StringEquals": "rede",
+          "Next": "AtendimentoRede"
+        }
+      ],
+      "Default": "AtendimentoGeral"
+    },
+
+    "AtendimentoHardware": {
+      "Type": "Task",
+      "Comment": "Claude atua como especialista em hardware e fornece solução técnica",
+      "Resource": "arn:aws:states:::bedrock:invokeModel",
+      "Parameters": {
+        "ModelId": "anthropic.claude-sonnet-4-6",
+        "Body": {
+          "anthropic_version": "bedrock-2023-05-31",
+          "max_tokens": 1024,
+          "system": "Você é um especialista em suporte de hardware de TI de uma empresa. Forneça instruções práticas e claras para resolver problemas físicos de máquinas (computadores, impressoras, monitores, periféricos, etc). Responda sempre em português brasileiro, de forma didática e amigável. Se o problema não puder ser resolvido remotamente, indique claramente que é necessário atendimento presencial.",
+          "messages": [
+            {
+              "role": "user",
+              "content.$": "States.Format('Problema: {}\nResumo da classificação: {}\nForneça uma solução passo a passo.', $.problema, $.classificacao.resumo)"
+            }
+          ]
+        }
+      },
+      "ResultPath": "$.atendimento",
+      "ResultSelector": {
+        "solucao.$": "$.Body.content[0].text",
+        "tipo": "hardware"
+      },
+      "Next": "VerificarResolucao"
+    },
+
+    "AtendimentoSoftware": {
+      "Type": "Task",
+      "Comment": "Claude atua como especialista em software e fornece solução técnica",
+      "Resource": "arn:aws:states:::bedrock:invokeModel",
+      "Parameters": {
+        "ModelId": "anthropic.claude-sonnet-4-6",
+        "Body": {
+          "anthropic_version": "bedrock-2023-05-31",
+          "max_tokens": 1024,
+          "system": "Você é um especialista em suporte de software de TI de uma empresa. Forneça instruções práticas para resolver problemas com sistemas operacionais (Windows, Linux, macOS), aplicativos corporativos, drivers, erros de sistema e licenças. Responda sempre em português brasileiro, de forma clara e direta.",
+          "messages": [
+            {
+              "role": "user",
+              "content.$": "States.Format('Problema: {}\nResumo da classificação: {}\nForneça uma solução passo a passo.', $.problema, $.classificacao.resumo)"
+            }
+          ]
+        }
+      },
+      "ResultPath": "$.atendimento",
+      "ResultSelector": {
+        "solucao.$": "$.Body.content[0].text",
+        "tipo": "software"
+      },
+      "Next": "VerificarResolucao"
+    },
+
+    "AtendimentoRede": {
+      "Type": "Task",
+      "Comment": "Claude atua como especialista em redes e fornece solução técnica",
+      "Resource": "arn:aws:states:::bedrock:invokeModel",
+      "Parameters": {
+        "ModelId": "anthropic.claude-sonnet-4-6",
+        "Body": {
+          "anthropic_version": "bedrock-2023-05-31",
+          "max_tokens": 1024,
+          "system": "Você é um especialista em suporte de redes de TI de uma empresa. Forneça instruções práticas para resolver problemas de conectividade, internet, VPN, Wi-Fi, redes corporativas e configurações de rede. Responda sempre em português brasileiro, de forma técnica e objetiva.",
+          "messages": [
+            {
+              "role": "user",
+              "content.$": "States.Format('Problema: {}\nResumo da classificação: {}\nForneça uma solução passo a passo.', $.problema, $.classificacao.resumo)"
+            }
+          ]
+        }
+      },
+      "ResultPath": "$.atendimento",
+      "ResultSelector": {
+        "solucao.$": "$.Body.content[0].text",
+        "tipo": "rede"
+      },
+      "Next": "VerificarResolucao"
+    },
+
+    "AtendimentoGeral": {
+      "Type": "Task",
+      "Comment": "Claude atua como agente de suporte generalista",
+      "Resource": "arn:aws:states:::bedrock:invokeModel",
+      "Parameters": {
+        "ModelId": "anthropic.claude-sonnet-4-6",
+        "Body": {
+          "anthropic_version": "bedrock-2023-05-31",
+          "max_tokens": 1024,
+          "system": "Você é um agente de suporte técnico generalista de uma empresa. Ajude o usuário a resolver qualquer problema técnico com máquinas e equipamentos de TI. Responda sempre em português brasileiro, de forma clara, simpática e objetiva.",
+          "messages": [
+            {
+              "role": "user",
+              "content.$": "States.Format('Problema: {}\nResumo da classificação: {}\nForneça uma solução passo a passo.', $.problema, $.classificacao.resumo)"
+            }
+          ]
+        }
+      },
+      "ResultPath": "$.atendimento",
+      "ResultSelector": {
+        "solucao.$": "$.Body.content[0].text",
+        "tipo": "geral"
+      },
+      "Next": "VerificarResolucao"
+    },
+
+    "VerificarResolucao": {
+      "Type": "Task",
+      "Comment": "Lambda analisa a resposta do Claude para determinar se o problema pode ser resolvido remotamente",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "arn:aws:lambda:us-east-1:ACCOUNT_ID:function:helpdesk-VerificarResolucao",
+        "Payload": {
+          "solucao.$": "$.atendimento.solucao",
+          "ticket_id.$": "$.chamado.ticket_id"
+        }
+      },
+      "ResultPath": "$.resolucao",
+      "ResultSelector": {
+        "resolvido_remotamente.$": "$.Payload.resolvido_remotamente",
+        "confianca.$": "$.Payload.confianca"
+      },
+      "Next": "ResolvidoChoice"
+    },
+
+    "ResolvidoChoice": {
+      "Type": "Choice",
+      "Comment": "Verifica se o problema foi resolvido remotamente ou precisa de técnico presencial",
+      "Choices": [
+        {
+          "Variable": "$.resolucao.resolvido_remotamente",
+          "BooleanEquals": true,
+          "Next": "EncerrarChamado"
+        },
+        {
+          "Variable": "$.resolucao.resolvido_remotamente",
+          "BooleanEquals": false,
+          "Next": "EscalarTecnico"
+        }
+      ],
+      "Default": "EscalarTecnico"
+    },
+
+    "EscalarTecnico": {
+      "Type": "Task",
+      "Comment": "Cria Ordem de Serviço e notifica técnico presencial via Lambda",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "arn:aws:lambda:us-east-1:ACCOUNT_ID:function:helpdesk-EscalarTecnico",
+        "Payload": {
+          "ticket_id.$": "$.chamado.ticket_id",
+          "usuario.$": "$.usuario",
+          "setor.$": "$.setor",
+          "problema.$": "$.problema",
+          "categoria.$": "$.classificacao.categoria",
+          "prioridade.$": "$.classificacao.prioridade",
+          "solucao_tentada.$": "$.atendimento.solucao"
+        }
+      },
+      "ResultPath": "$.escalamento",
+      "ResultSelector": {
+        "os_numero.$": "$.Payload.os_numero",
+        "tecnico_responsavel.$": "$.Payload.tecnico_responsavel",
+        "previsao_atendimento.$": "$.Payload.previsao_atendimento"
+      },
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Next": "EncerrarChamado"
+    },
+
+    "EncerrarChamado": {
+      "Type": "Task",
+      "Comment": "Registra encerramento do chamado no banco de dados via Lambda",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "arn:aws:lambda:us-east-1:ACCOUNT_ID:function:helpdesk-EncerrarChamado",
+        "Payload": {
+          "ticket_id.$": "$.chamado.ticket_id",
+          "categoria.$": "$.classificacao.categoria",
+          "prioridade.$": "$.classificacao.prioridade",
+          "resolvido_remotamente.$": "$.resolucao.resolvido_remotamente"
+        }
+      },
+      "ResultPath": "$.encerramento",
+      "ResultSelector": {
+        "status.$": "$.Payload.status",
+        "data_encerramento.$": "$.Payload.data_encerramento"
+      },
+      "Next": "GerarRelatorio"
+    },
+
+    "GerarRelatorio": {
+      "Type": "Task",
+      "Comment": "Claude gera relatório final completo do atendimento em português",
+      "Resource": "arn:aws:states:::bedrock:invokeModel",
+      "Parameters": {
+        "ModelId": "anthropic.claude-sonnet-4-6",
+        "Body": {
+          "anthropic_version": "bedrock-2023-05-31",
+          "max_tokens": 1024,
+          "system": "Você é um sistema de geração de relatórios de suporte técnico. Gere relatórios concisos, profissionais e bem formatados em português brasileiro.",
+          "messages": [
+            {
+              "role": "user",
+              "content.$": "States.Format('Gere um relatório de atendimento técnico com os dados:\n- Ticket: {}\n- Usuário: {}\n- Setor: {}\n- Problema: {}\n- Categoria: {}\n- Prioridade: {}\n- Solução aplicada: {}\n- Status: {}\n\nFormato: Data/Hora, Identificação, Problema, Categoria, Prioridade, Ação Tomada, Status Final.', $.chamado.ticket_id, $.usuario, $.setor, $.problema, $.classificacao.categoria, $.classificacao.prioridade, $.atendimento.solucao, $.encerramento.status)"
+            }
+          ]
+        }
+      },
+      "ResultPath": "$.relatorio",
+      "ResultSelector": {
+        "conteudo.$": "$.Body.content[0].text"
+      },
+      "Next": "SalvarRelatorio"
+    },
+
+    "SalvarRelatorio": {
+      "Type": "Task",
+      "Comment": "Salva o relatório final no S3 e envia notificação por e-mail via SES",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "arn:aws:lambda:us-east-1:ACCOUNT_ID:function:helpdesk-SalvarRelatorio",
+        "Payload": {
+          "ticket_id.$": "$.chamado.ticket_id",
+          "usuario.$": "$.usuario",
+          "relatorio.$": "$.relatorio.conteudo",
+          "bucket": "helpdesk-relatorios-ACCOUNT_ID"
+        }
+      },
+      "ResultPath": "$.arquivo",
+      "ResultSelector": {
+        "s3_url.$": "$.Payload.s3_url"
+      },
+      "End": true
+    },
+
+    "TratarErro": {
+      "Type": "Task",
+      "Comment": "Registra o erro e notifica administrador via Lambda",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "arn:aws:lambda:us-east-1:ACCOUNT_ID:function:helpdesk-TratarErro",
+        "Payload": {
+          "erro.$": "$.error",
+          "input_original.$": "$"
+        }
+      },
+      "End": true
+    }
+  }
+}
