@@ -1,0 +1,42 @@
+{
+  "lambda": "helpdesk-EscalarTecnico",
+  "description": "Cria Ordem de Serviço (OS) e notifica técnico presencial. Retorna número da OS, técnico e previsão.",
+  "input_schema": {
+    "type": "object",
+    "required": ["ticket_id", "usuario", "setor", "problema", "categoria", "prioridade"],
+    "properties": {
+      "ticket_id": { "type": "string" },
+      "usuario": { "type": "string" },
+      "setor": { "type": "string" },
+      "problema": { "type": "string" },
+      "categoria": { "type": "string" },
+      "prioridade": { "type": "string" },
+      "solucao_tentada": { "type": ["string","null"] }
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "required": ["os_numero", "tecnico_responsavel", "previsao_atendimento"],
+    "properties": {
+      "os_numero": { "type": "string" },
+      "tecnico_responsavel": { "type": "string" },
+      "previsao_atendimento": { "type": "string", "format": "date-time" },
+      "canal_notificacao": { "type": "string" }
+    }
+  },
+  "example_input": {
+    "ticket_id": "TCK-20260621-0001",
+    "usuario": "Maria Silva",
+    "setor": "Financeiro",
+    "problema": "O computador não liga e não há indicação de energia",
+    "categoria": "hardware",
+    "prioridade": "alta",
+    "solucao_tentada": "Testes de alimentação remota: sem sucesso"
+  },
+  "example_output": {
+    "os_numero": "OS-20260621-4412",
+    "tecnico_responsavel": "Joao Pereira",
+    "previsao_atendimento": "2026-06-22T09:00:00Z",
+    "canal_notificacao": "sms"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "lambda": "helpdesk-VerificarResolucao",
+  "description": "Analisa a solução gerada para determinar se pode ser resolvido remotamente. Retorna booleano e nível de confiança.",
+  "input_schema": {
+    "type": "object",
+    "required": ["solucao", "ticket_id"],
+    "properties": {
+      "solucao": { "type": "string" },
+      "ticket_id": { "type": "string" },
+      "context": { "type": "object" }
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "required": ["resolvido_remotamente", "confianca"],
+    "properties": {
+      "resolvido_remotamente": { "type": "boolean" },
+      "confianca": { "type": "number", "minimum": 0, "maximum": 1 },
+      "motivo": { "type": ["string","null"] }
+    }
+  },
+  "example_input": {
+    "solucao": "Verifique cabo de alimentação, tente trocar tomada, teste com outra fonte. Se sem resposta, solicitar técnico.",
+    "ticket_id": "TCK-20260621-0001",
+    "context": {
+      "categoria": "hardware",
+      "prioridade": "alta"
+    }
+  },
+  "example_output": {
+    "resolvido_remotamente": false,
+    "confianca": 0.78,
+    "motivo": "Procedimentos remotos insuficientes para diagnosticar/solucionar sem troca de hardware"
+  }
+}

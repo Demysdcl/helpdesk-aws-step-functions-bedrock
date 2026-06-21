@@ -1,0 +1,38 @@
+{
+  "lambda": "helpdesk-ReceberChamado",
+  "description": "Valida o chamado e cria/retorna ticket",
+  "input_schema": {
+    "type": "object",
+    "required": ["problema", "usuario", "setor"],
+    "properties": {
+      "problema": { "type": "string" },
+      "usuario": { "type": "string" },
+      "setor": { "type": "string" },
+      "metadata": { "type": "object" }
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "required": ["ticket_id", "timestamp", "status"],
+    "properties": {
+      "ticket_id": { "type": "string" },
+      "timestamp": { "type": "string", "format": "date-time" },
+      "status": { "type": "string", "enum": ["created", "validated", "rejected", "error"] },
+      "validation_errors": { "type": ["array", "null"], "items": { "type": "string" } }
+    }
+  },
+  "example_input": {
+    "problema": "O computador não liga e não há indicação de energia",
+    "usuario": "Maria Silva",
+    "setor": "Financeiro",
+    "metadata": {
+      "ip": "10.0.0.12",
+      "patrimonio": "PC-12345"
+    }
+  },
+  "example_output": {
+    "ticket_id": "TCK-20260621-0001",
+    "timestamp": "2026-06-21T14:23:10Z",
+    "status": "created"
+  }
+}

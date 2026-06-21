@@ -1,0 +1,36 @@
+{
+  "lambda": "helpdesk-EncerrarChamado",
+  "description": "Registra o encerramento do chamado no banco de dados e retorna status.",
+  "input_schema": {
+    "type": "object",
+    "required": ["ticket_id", "categoria", "prioridade", "resolvido_remotamente"],
+    "properties": {
+      "ticket_id": { "type": "string" },
+      "categoria": { "type": "string" },
+      "prioridade": { "type": "string" },
+      "resolvido_remotamente": { "type": "boolean" },
+      "comentario_final": { "type": ["string","null"] }
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "required": ["status", "data_encerramento"],
+    "properties": {
+      "status": { "type": "string", "enum": ["closed", "updated", "error"] },
+      "data_encerramento": { "type": "string", "format": "date-time" },
+      "closed_by": { "type": ["string","null"] }
+    }
+  },
+  "example_input": {
+    "ticket_id": "TCK-20260621-0001",
+    "categoria": "hardware",
+    "prioridade": "alta",
+    "resolvido_remotamente": false,
+    "comentario_final": "Encerrado após criação de OS e agendamento de técnico"
+  },
+  "example_output": {
+    "status": "closed",
+    "data_encerramento": "2026-06-21T15:05:00Z",
+    "closed_by": "system"
+  }
+}

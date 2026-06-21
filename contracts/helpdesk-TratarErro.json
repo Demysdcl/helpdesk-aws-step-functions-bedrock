@@ -1,0 +1,41 @@
+{
+  "lambda": "helpdesk-TratarErro",
+  "description": "Registro centralizado de erros; notifica administrador/alerta. Deve aceitar o objeto de erro da Step Functions e o input original.",
+  "input_schema": {
+    "type": "object",
+    "required": ["erro", "input_original"],
+    "properties": {
+      "erro": { "type": "object" },
+      "input_original": { "type": "object" },
+      "context": { "type": "object" }
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "required": ["notificado", "error_id"],
+    "properties": {
+      "notificado": { "type": "boolean" },
+      "error_id": { "type": "string" },
+      "timestamp": { "type": "string", "format": "date-time" }
+    }
+  },
+  "example_input": {
+    "erro": {
+      "Error": "States.TaskFailed",
+      "Cause": "Bedrock service timeout",
+      "Details": {}
+    },
+    "input_original": {
+      "problema": "Exemplo ...",
+      "usuario": "Maria Silva"
+    },
+    "context": {
+      "executionArn": "arn:aws:states:us-east-1:123456789012:execution:helpdesk:exec-001"
+    }
+  },
+  "example_output": {
+    "notificado": true,
+    "error_id": "ERR-20260621-9001",
+    "timestamp": "2026-06-21T14:26:55Z"
+  }
+}

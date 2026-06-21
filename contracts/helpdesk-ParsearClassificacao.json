@@ -1,0 +1,37 @@
+{
+  "lambda": "helpdesk-ParsearClassificacao",
+  "description": "Recebe a resposta textual do Claude e converte em campos estruturados (categoria, prioridade, resumo, tags)",
+  "input_schema": {
+    "type": "object",
+    "required": ["resposta_claude", "ticket_id"],
+    "properties": {
+      "resposta_claude": { "type": "string" },
+      "ticket_id": { "type": "string" }
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "required": ["categoria", "prioridade", "resumo"],
+    "properties": {
+      "categoria": { "type": "string", "enum": ["hardware", "software", "rede", "geral"] },
+      "prioridade": { "type": "string", "enum": ["baixa", "media", "alta", "critica"] },
+      "resumo": { "type": "string" },
+      "tags": { "type": "array", "items": { "type": "string" } },
+      "raw_parsed": { "type": ["object","null"] }
+    }
+  },
+  "example_input": {
+    "resposta_claude": "{\"categoria\": \"hardware\", \"prioridade\": \"alta\", \"resumo\": \"Não há energia na máquina; possível fonte/placa-mãe\"}",
+    "ticket_id": "TCK-20260621-0001"
+  },
+  "example_output": {
+    "categoria": "hardware",
+    "prioridade": "alta",
+    "resumo": "Não há energia na máquina; possível falha na fonte de alimentação ou placa-mãe",
+    "tags": ["power", "boot", "hardware"],
+    "raw_parsed": {
+      "categoria_raw": "hardware",
+      "confidence": 0.92
+    }
+  }
+}

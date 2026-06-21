@@ -1,0 +1,36 @@
+{
+  "lambda": "helpdesk-SalvarRelatorio",
+  "description": "Salva o relatório no S3 e envia notificação por e-mail via SES (opcional). Retorna a URL do arquivo.",
+  "input_schema": {
+    "type": "object",
+    "required": ["ticket_id", "usuario", "relatorio", "bucket"],
+    "properties": {
+      "ticket_id": { "type": "string" },
+      "usuario": { "type": "string" },
+      "relatorio": { "type": "string" },
+      "bucket": { "type": "string" },
+      "email_destinatario": { "type": ["string","null"] }
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "required": ["s3_url"],
+    "properties": {
+      "s3_url": { "type": "string", "format": "uri" },
+      "s3_key": { "type": "string" },
+      "notificado": { "type": "boolean" }
+    }
+  },
+  "example_input": {
+    "ticket_id": "TCK-20260621-0001",
+    "usuario": "Maria Silva",
+    "relatorio": "Relatório final: ... (texto gerado pelo Claude)",
+    "bucket": "helpdesk-relatorios-123456789012",
+    "email_destinatario": "maria.silva@empresa.com"
+  },
+  "example_output": {
+    "s3_url": "https://helpdesk-relatorios-123456789012.s3.amazonaws.com/reports/TCK-20260621-0001.txt",
+    "s3_key": "reports/TCK-20260621-0001.txt",
+    "notificado": true
+  }
+}

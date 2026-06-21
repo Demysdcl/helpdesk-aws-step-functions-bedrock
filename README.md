@@ -29,6 +29,52 @@ A orquestração principal está na file `helpdesk-stepfunction-asl.json`.
 - SalvarRelatorio (Task - Lambda): salva relatório no S3 e envia notificação por SES.
 - TratarErro (Task - Lambda): fluxo de erro centralizado.
 
+## Contracts (JSON Schema) e Validators
+
+Adicionei contratos JSON (schemas + exemplos) para cada Lambda em `contracts/` e scripts de validação em `validators/`.
+
+Arquivos adicionados:
+
+- contracts/helpdesk-ReceberChamado.json
+- contracts/helpdesk-ParsearClassificacao.json
+- contracts/helpdesk-VerificarResolucao.json
+- contracts/helpdesk-EscalarTecnico.json
+- contracts/helpdesk-EncerrarChamado.json
+- contracts/helpdesk-SalvarRelatorio.json
+- contracts/helpdesk-TratarErro.json
+
+Validators:
+
+- validators/validate_contracts.js (Node.js/ajv) — valida example_input e example_output embutidos no contrato
+- validators/validate_contracts.py (Python/jsonschema) — mesma funcionalidade em Python
+
+Como usar (Node.js):
+
+1. Instale dependências:
+
+   npm install ajv ajv-formats
+
+2. Execute a validação para um contrato:
+
+   node validators/validate_contracts.js contracts/helpdesk-ReceberChamado.json
+
+Como usar (Python):
+
+1. Crie um virtualenv e instale jsonschema:
+
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install jsonschema
+
+2. Execute a validação:
+
+   python3 validators/validate_contracts.py contracts/helpdesk-ReceberChamado.json
+
+Observações:
+
+- Os contratos incluem `input_schema`, `output_schema`, `example_input` e `example_output`. Use `input_schema`/`output_schema` para validar payloads em testes e CI.
+- Ajuste os schemas conforme os requisitos do seu backend (ex.: campos adicionais, formatos, constraints).
+
 ## Funções Lambda esperadas
 
 O Step Function referencia as seguintes Lambdas (substitua ACCOUNT_ID e região conforme necessário):
@@ -41,7 +87,7 @@ O Step Function referencia as seguintes Lambdas (substitua ACCOUNT_ID e região 
 - helpdesk-SalvarRelatorio
 - helpdesk-TratarErro
 
-Cada lambda deve aceitar e retornar payloads JSON conforme os caminhos usados no ASL (consulte `helpdesk-stepfunction-asl.json`).
+Cada lambda deve aceitar e retornar payloads JSON conforme os caminhos usados no ASL (consulte `helpdesk-stepfunction-asl.json` e os contratos em `contracts/`).
 
 ## Modelos Bedrock (Anthropic)
 
